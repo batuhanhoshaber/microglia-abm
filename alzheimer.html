@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Microglia–Amyloid ABM</title>
+<style>
+:root{--ink:rgba(14,20,27,.97);--edge:#6d8794;--brass:#e6b866;--mint:#8cd9c3;--txt:#e1ecee;--dim:#9db3b9;--bad:#e06161;--warn:#eda957;--violet:#a98cf0}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#070b12;color:var(--txt);font-family:"Segoe UI",system-ui,Arial,sans-serif;overflow:hidden}
+#app{display:grid;grid-template-rows:42px 1fr;height:100%}
+#top{display:flex;align-items:center;gap:12px;padding:0 14px;background:linear-gradient(#18232b,#10181e);border-bottom:1px solid #2f404a}
+#top b{font-size:13px;letter-spacing:.14em;color:var(--brass)}
+#top span.sub{font-size:11.5px;color:var(--dim)}
+.sp{flex:1}
+button,select,input[type=number]{font:inherit;color:var(--txt);background:#1c2830;border:1px solid #4c6270;border-radius:5px;padding:4px 9px;font-size:12px;cursor:pointer}
+button:hover{background:#2c4350;border-color:var(--mint)}
+button.on{background:#27483f;border-color:var(--mint);color:#fff}
+button.pri{background:#2f5a4d;border-color:var(--mint)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 372px;min-height:0}
+#stage{display:flex;flex-direction:column;min-width:0;min-height:0;padding:10px;gap:10px}
+#cwrap{position:relative;flex:1 1 0;min-height:0;overflow:hidden;display:flex;align-items:center;justify-content:center}
+#c{background:#05080b;border:1px solid #2f404a;border-radius:6px;display:block}
+#tip{position:absolute;left:50%;transform:translateX(-50%);bottom:4px;font-size:11.5px;color:var(--dim);background:rgba(7,11,18,.8);padding:2px 8px;border-radius:4px;pointer-events:none;white-space:nowrap}
+#legend{position:absolute;left:8px;top:8px;font-size:11px;color:var(--dim);background:rgba(7,11,18,.78);border:1px solid #2f404a;border-radius:6px;padding:6px 9px;line-height:1.7}
+#legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+#charts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;height:112px;flex:none}
+#charts canvas{width:100%;height:112px;background:var(--ink);border:1px solid #2f404a;border-radius:6px}
+#side{overflow-y:auto;padding:10px 10px 10px 0;display:flex;flex-direction:column;gap:8px}
+.panel{flex-shrink:0;background:var(--ink);border:1px solid var(--edge);border-radius:9px;overflow:hidden;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+.ph{display:flex;align-items:center;padding:5px 8px 5px 14px;background:linear-gradient(#26343d,#1b262e);border-bottom:1px solid #3a4c57;cursor:pointer;position:relative}
+.ph:before{content:"";position:absolute;left:5px;top:8px;width:3px;height:12px;background:var(--brass);border-radius:2px}
+.ph span{flex:1;font-size:11.5px;font-weight:700;letter-spacing:.09em;color:var(--brass);text-transform:uppercase}
+.ph b{width:19px;height:19px;line-height:17px;text-align:center;border:1px solid #4c6270;border-radius:4px;background:#1c2830;font-size:13px}
+.pb{padding:9px 11px 11px}
+.panel.folded .pb{display:none}
+.row{display:flex;align-items:center;gap:8px;margin:6px 0;flex-wrap:wrap}
+.row label{font-size:12px;color:var(--dim)}
+.sl{margin:9px 0 3px}
+.sl .t{display:flex;justify-content:space-between;font-size:12px}
+.sl .t span:first-child{color:var(--txt)}
+.sl .t span:last-child{color:var(--mint);font-variant-numeric:tabular-nums}
+.sl small{display:block;color:#7f949b;font-size:10.5px;margin-top:1px}
+input[type=range]{width:100%;accent-color:var(--mint);margin:2px 0}
+.chk{display:flex;align-items:flex-start;gap:7px;font-size:12px;margin:5px 0;cursor:pointer}
+.chk input{margin-top:2px;accent-color:var(--mint)}
+.chk small{display:block;color:#7f949b;font-size:10.5px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:5px 12px}
+.kv{display:flex;justify-content:space-between;font-size:12px;padding:2px 0;border-bottom:1px solid rgba(109,135,148,.15)}
+.kv span:first-child{color:var(--dim)}
+.kv span:last-child{font-variant-numeric:tabular-nums;color:var(--txt)}
+.pre{display:flex;gap:6px;flex-wrap:wrap}
+.note{font-size:11px;color:#8fa3a9;line-height:1.5}
+table{border-collapse:collapse;width:100%;font-size:11px}
+td,th{border-bottom:1px solid rgba(109,135,148,.2);padding:3px 4px;text-align:left}
+th{color:var(--brass);font-weight:600}
+#refPrev{max-width:100%;border-radius:5px;margin-top:6px;display:none;border:1px solid #2f404a}
+a{color:var(--mint)}
+::-webkit-scrollbar{width:8px}::-webkit-scrollbar-thumb{background:#34464f;border-radius:4px}
+@media (max-width:900px){main{grid-template-columns:1fr}#side{padding:0 10px 10px;max-height:46vh}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <b data-i="title">MICROGLIA · AMYLOID</b>
+    <span class="sub" data-i="sub"></span>
+    <span class="sp"></span>
+    <button id="lang">TR</button>
+  </header>
+  <main>
+    <section id="stage">
+      <div id="cwrap">
+        <canvas id="c"></canvas>
+        <div id="legend"></div>
+        <div id="tip"></div>
+      </div>
+      <div id="charts"><canvas id="ch1"></canvas><canvas id="ch2"></canvas><canvas id="ch3"></canvas></div>
+    </section>
+    <aside id="side">
+      <div class="panel" id="p_sim"><div class="ph"><span data-i="p_sim">Simulation</span><b>–</b></div><div class="pb">
+        <div class="row">
+          <button id="play" class="pri">▶</button><button id="reset" data-i="reset">Reset</button>
+          <label data-i="speed">Speed</label>
+          <select id="speed"><option value="0.5">0.5 d/s</option><option value="1" selected>1 d/s</option><option value="2">2 d/s</option><option value="4">4 d/s</option><option value="8">8 d/s</option></select>
+        </div>
+        <div class="row"><label data-i="view">View</label><select id="view"><option value="micro" data-i="v_micro">Microscopy</option><option value="schem" data-i="v_schem">Schematic</option></select></div>
+        <div class="row"><label data-i="seed">Seed</label><input id="seed" type="number" style="width:118px"><button id="newseed">🎲</button></div>
+        <div class="sl"><div class="t"><span data-i="slice">Slice z</span><span id="slv"></span></div><input id="sliceZ" type="range" min="0" max="19" value="10"></div>
+        <label class="chk"><input type="checkbox" id="proj"><span data-i="proj">Project through all z (max projection)</span></label>
+        <label class="chk"><input type="checkbox" id="grid" checked><span data-i="grid">Show voxel grid</span></label>
+      </div></div>
+
+      <div class="panel" id="p_pre"><div class="ph"><span data-i="p_pre">Presets (paper parameter sets)</span><b>–</b></div><div class="pb">
+        <div class="pre">
+          <button data-pre="med" data-i="pre_med">Medium</button>
+          <button data-pre="high" data-i="pre_high">High activation</button>
+          <button data-pre="low" data-i="pre_low">Low activation</button>
+        </div>
+        <div class="note" style="margin-top:6px" data-i="pre_note"></div>
+      </div></div>
+
+      <div class="panel" id="p_par"><div class="ph"><span data-i="p_par">Parameters</span><b>–</b></div><div class="pb">
+        <div id="sliders"></div>
+        <div style="margin-top:8px;font-size:11.5px;color:var(--brass)" data-i="ko_t">Virtual knockouts</div>
+        <div class="grid2" id="kos"></div>
+        <label class="chk" style="margin-top:8px"><input type="checkbox" id="sD" checked><span><span data-i="sd">Reproduce published code (shared diffusion coefficient)</span><small data-i="sd_s"></small></span></label>
+      </div></div>
+
+      <div class="panel" id="p_out"><div class="ph"><span data-i="p_out">Readout</span><b>–</b></div><div class="pb" id="readout"></div></div>
+
+      <div class="panel folded" id="p_ref"><div class="ph"><span data-i="p_ref">Reference image</span><b>+</b></div><div class="pb">
+        <div class="note" data-i="ref_note"></div>
+        <div class="row"><input type="file" id="refFile" accept="image/*" style="font-size:11px;max-width:100%"></div>
+        <div class="sl"><div class="t"><span data-i="ref_op">Overlay opacity on simulation</span><span id="refOv">0%</span></div><input id="refOp" type="range" min="0" max="100" value="0"></div>
+        <img id="refPrev" alt="">
+      </div></div>
+
+      <div class="panel folded" id="p_dat"><div class="ph"><span data-i="p_dat">Your data (CSV)</span><b>+</b></div><div class="pb">
+        <div class="note" data-i="dat_note"></div>
+        <div class="row"><input type="file" id="datFile" accept=".csv,.txt,text/csv" style="font-size:11px;max-width:100%"></div>
+        <div class="row"><button id="datSample" data-i="dat_sample">Download example CSV</button><button id="datClear" data-i="dat_clear">Clear data</button></div>
+        <div id="datStat" class="note"></div>
+      </div></div>
+
+      <div class="panel folded" id="p_val"><div class="ph"><span data-i="p_val">Validation &amp; credits</span><b>+</b></div><div class="pb" id="valbody"></div></div>
+    </aside>
+  </main>
+</div>
+
+<script>
+"use strict";
+if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h) { this.rect(x, y, w, h); };
+/* ======================= MODEL (JS port of the Python re-implementation of Weathered et al. 2024) ======================= */
+const N = 20, NV = N * N * N, EMPTY = 0, RESTING = 1, ACTIVE = 2, PLAQUE = 3;
+const DX_CM = 0.002, DX2 = DX_CM * DX_CM, D_MONO = 6e-9, D_OLIG = 0.8e-9;
+const K_SYNTH = 10, K_OLIG = 0.1, K_POLY = 0.1, K_PLQ_DEG = 0.01, PLQ_THRESH = 1.0, THRESH0 = 1e-11;
+const IT = Math.floor(D_MONO * 3600 * (3 / DX2) / 0.5) + 1;           // 33 diffusion sub-steps per hour (ABwatcher.java)
+const DT = 3600 / IT, R_O = D_OLIG * DT / DX2, R_M_TRUE = D_MONO * DT / DX2;
+const CENTER = (10 * N + 10) * N + 10;
+const vox = (x, y, z) => (x * N + y) * N + z;
+const NB6 = new Int32Array(NV * 6);
+(function () {
+  const D6 = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) for (let z = 0; z < N; z++) {
+    const i = vox(x, y, z);
+    for (let k = 0; k < 6; k++) NB6[i * 6 + k] = vox((x + D6[k][0] + N) % N, (y + D6[k][1] + N) % N, (z + D6[k][2] + N) % N);
+  }
+})();
+const OFF27 = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) OFF27.push([a, b, c]);
+const IDX26 = []; OFF27.forEach((o, i) => { if (o[0] || o[1] || o[2]) IDX26.push(i); });
+
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+class Sim {
+  /* p: {n, T, P (0..1), A, F (0..1), Td, ko:{activation,chemotaxis,phagocytosis,replication}, staticD, seed} */
+  constructor(p) {
+    this.p = p;
+    this.rng = mulberry32(p.seed >>> 0);
+    this.T = p.ko.activation ? 1e30 : p.T;
+    this.Pc = p.ko.chemotaxis ? 0 : p.P;
+    this.A = p.ko.phagocytosis ? 0 : p.A;
+    this.F = p.ko.replication ? 0 : p.F;
+    this.Td = p.Td;
+    this.rm = p.staticD ? R_O : R_M_TRUE;      // DiffusionAlgorithm.java: static D -> monomer uses D_ABolig
+    this.mono = new Float64Array(NV); this.olig = new Float64Array(NV); this.plq = new Float64Array(NV);
+    this.m2 = new Float64Array(NV); this.o2 = new Float64Array(NV);
+    this.obj = new Uint8Array(NV);
+    this.t = 0; this.nPlaque = 0; this.nAct = 0; this.nRep = 0; this.nActEver = 0;
+    const cap = 2200;
+    this.ax = new Int8Array(cap); this.ay = new Int8Array(cap); this.az = new Int8Array(cap);
+    this.st = new Uint8Array(cap); this.rep = new Uint8Array(cap); this.ttr = new Float64Array(cap);
+    this.act = new Int32Array(cap); this.ang = new Float32Array(cap); this.perm = new Uint16Array(cap);
+    this.n = 0;
+    const rng = this.rng;
+    while (this.n < p.n) {
+      const x = (rng() * N) | 0, y = (rng() * N) | 0, z = (rng() * N) | 0, i = vox(x, y, z);
+      if (this.obj[i] !== EMPTY) continue;
+      this._add(x, y, z, RESTING, rng() < this.F ? 1 : 0, 0, -1);
+    }
+    this.p27 = new Uint8Array(27);
+    this.hist = { t: [], pl: [], ac: [], cov: [], tot: [] };
+    this._sample();
+  }
+  _add(x, y, z, state, rep, ttr, act) {
+    const k = this.n++;
+    this.ax[k] = x; this.ay[k] = y; this.az[k] = z; this.st[k] = state; this.rep[k] = rep; this.ttr[k] = ttr; this.act[k] = act;
+    this.ang[k] = this.rng() * 6.2832; this.obj[vox(x, y, z)] = state;
+  }
+  _shuffle(a, n) { const r = this.rng; for (let i = n - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0, t = a[i]; a[i] = a[j]; a[j] = t; } }
+  _order(n) { for (let i = 0; i < n; i++) this.perm[i] = i; this._shuffle(this.perm, n); }
+
+  tick() {
+    this.t++;
+    const rng = this.rng, n0 = this.n, mono = this.mono, obj = this.obj;
+    // 1) resting microglia check activation (Repast priority 4)
+    this._order(n0);
+    for (let q = 0; q < n0; q++) {
+      const i = this.perm[q]; if (this.st[i] !== RESTING) continue;
+      const x = this.ax[i], y = this.ay[i], z = this.az[i];
+      let hit = false;
+      for (let k = 0; k < 27 && !hit; k++) { const o = OFF27[k]; if (mono[vox((x + o[0] + N) % N, (y + o[1] + N) % N, (z + o[2] + N) % N)] > this.T) hit = true; }
+      if (hit) { this.st[i] = ACTIVE; obj[vox(x, y, z)] = ACTIVE; this.ttr[i] = this.Td * (rng() * 1.1); this.act[i] = this.t; this.nAct++; this.nActEver++; }
+    }
+    // 2) activated microglia: chemotaxis -> phagocytosis -> replication (priority 2)
+    this._order(n0);
+    const p27 = this.p27;
+    for (let q = 0; q < n0; q++) {
+      const i = this.perm[q]; if (this.st[i] !== ACTIVE || this.act[i] >= this.t) continue;
+      let x = this.ax[i], y = this.ay[i], z = this.az[i];
+      if (rng() < this.Pc) {
+        for (let k = 0; k < 27; k++) p27[k] = k; this._shuffle(p27, 27);
+        let s = 0; const w = this._w || (this._w = new Float64Array(27));
+        for (let k = 0; k < 27; k++) { const o = OFF27[p27[k]]; w[k] = mono[vox((x + o[0] + N) % N, (y + o[1] + N) % N, (z + o[2] + N) % N)]; s += w[k]; }
+        if (s > 0) {
+          const r = rng(); let cum = 0;
+          for (let k = 0; k < 27; k++) {
+            cum += w[k] / s;
+            if (cum >= r) {
+              const o = OFF27[p27[k]], nx = (x + o[0] + N) % N, ny = (y + o[1] + N) % N, nz = (z + o[2] + N) % N, ni = vox(nx, ny, nz);
+              if (obj[ni] === EMPTY) { obj[vox(x, y, z)] = EMPTY; obj[ni] = ACTIVE; x = nx; y = ny; z = nz; this.ax[i] = x; this.ay[i] = y; this.az[i] = z; }
+              break;
+            }
+          }
+        }
+      }
+      const v = vox(x, y, z); mono[v] = mono[v] > this.A ? mono[v] - this.A : 0;      // phagocytosis (own voxel only)
+      if (this.rep[i]) {
+        this.ttr[i] -= 1;
+        if (this.ttr[i] <= 0) {
+          const idx = IDX26.slice(); this._shuffle(idx, 26);
+          for (let k = 0; k < 26; k++) {
+            const o = OFF27[idx[k]], nx = (x + o[0] + N) % N, ny = (y + o[1] + N) % N, nz = (z + o[2] + N) % N;
+            if (obj[vox(nx, ny, nz)] === EMPTY) {
+              this.ttr[i] = this.Td * (0.9 + rng() * 0.2); this.rep[i] = 0;
+              this._add(nx, ny, nz, ACTIVE, 0, 0, this.t); this.nAct++; this.nRep++; break;
+            }
+          }
+        }
+      }
+    }
+    // 3) amyloid chemistry (priority 1): source, then IT sub-steps of diffusion + reactions
+    mono[CENTER] += K_SYNTH;
+    const ko = K_OLIG / IT, kp = K_POLY / IT, kc = K_PLQ_DEG / IT, rm = this.rm, ro = R_O;
+    let m = mono, m2 = this.m2, o = this.olig, o2 = this.o2; const plq = this.plq;
+    for (let s = 0; s < IT; s++) {
+      for (let i = 0, b = 0; i < NV; i++, b += 6) {
+        const mi = m[i], oi = o[i];
+        let a = m[NB6[b]] + m[NB6[b + 1]] + m[NB6[b + 2]] + m[NB6[b + 3]] + m[NB6[b + 4]] + m[NB6[b + 5]];
+        let v = mi + rm * (a - 6 * mi); m2[i] = v < THRESH0 ? 0 : v;
+        a = o[NB6[b]] + o[NB6[b + 1]] + o[NB6[b + 2]] + o[NB6[b + 3]] + o[NB6[b + 4]] + o[NB6[b + 5]];
+        v = oi + ro * (a - 6 * oi); o2[i] = v < THRESH0 ? 0 : v;
+      }
+      let t = m; m = m2; m2 = t; t = o; o = o2; o2 = t;
+      for (let i = 0; i < NV; i++) {
+        const oli = ko * m[i], pol = kp * o[i], clr = kc * plq[i];
+        m[i] -= oli; o[i] += oli - pol; plq[i] += pol - clr;
+        if (plq[i] > PLQ_THRESH && obj[i] === EMPTY) { obj[i] = PLAQUE; this.nPlaque++; }
+      }
+    }
+    this.mono = m; this.m2 = m2; this.olig = o; this.o2 = o2;
+    if (this.t % 6 === 0) this._sample();
+  }
+  coverage() {
+    let cov = 0, sp = 0; const obj = this.obj;
+    for (let i = 0; i < NV; i++) if (obj[i] === PLAQUE) {
+      let pl = 0;
+      for (let k = 0; k < 6; k++) { const q = obj[NB6[i * 6 + k]]; if (q === RESTING || q === ACTIVE) cov++; else if (q === PLAQUE) pl++; }
+      sp += 6 - pl;
+    }
+    return sp ? cov / sp : NaN;
+  }
+  _sample() {
+    const h = this.hist; h.t.push(this.t / 24); h.pl.push(this.nPlaque); h.ac.push(this.nAct); h.cov.push(this.coverage()); h.tot.push(this.n);
+  }
+}
+
+/* ======================= i18n ======================= */
+const I = {
+  en: {
+    title: "MICROGLIA · AMYLOID", sub: "Agent-based model · re-implementation of Weathered et al. 2024 · educational research prototype",
+    p_sim: "Simulation", reset: "Reset", speed: "Speed", seed: "Seed", slice: "Slice z", proj: "Project through all z (max projection)", grid: "Show voxel grid",
+    p_pre: "Presets (paper parameter sets)", pre_med: "Medium", pre_high: "High activation", pre_low: "Low activation",
+    pre_note: "Sets 1, 2 and 4 (1-based) of the 900 sets the authors published. High activation keeps the plaque small; low activation lets it grow.",
+    p_par: "Parameters", ko_t: "Virtual knockouts", sd: "Reproduce published code (shared diffusion coefficient)",
+    sd_s: "In the authors' Java code one static variable makes monomer diffuse with the oligomer coefficient (0.8e-9 instead of 6e-9 cm²/s). Needed to reproduce the paper; untick for the intended physics.",
+    p_dat: "Your data (CSV)", dat_sample: "Download example CSV", dat_clear: "Clear data",
+    dat_note: "Load measurements as a CSV (stays in your browser) and see them as dots on the three charts. Columns (header names are case-insensitive): day; plaque (voxels or objects; or plaque_um3); active (activated microglia count); coverage (0–1 or percent). Only day is required; missing columns are skipped. This is a visual comparison and a mean absolute difference, not a statistical fit.",
+    dat_none: "No data loaded.", dat_rng: "within the simulated days", dat_err: "Could not read the file: need a header row with a 'day' column.", dat_pts: "points", dat_mad: "mean abs. difference to model",
+    p_out: "Readout", p_ref: "Reference image", p_val: "Validation & credits",
+    ref_note: "Load a microscopy image from your own files (stays in your browser). Use the slider to overlay it on the simulation. The simulated slice is 400 × 400 µm; one voxel = 20 µm.",
+    ref_op: "Overlay opacity on simulation",
+    n: "Microglia (count)", n_s: "Paper range 192–768 (density 3–12 ×10⁶ /cm³)",
+    T: "Activation threshold", T_s: "Monomer level that activates a resting microglia · range 0.01–1",
+    P: "Chemotaxis probability", P_s: "Chance per hour that an activated microglia moves · 1–100 %",
+    A: "Phagocytosis per hour", A_s: "Monomer removed per hour from its own voxel · 0.1–10",
+    F: "Replicative fraction", F_s: "Share of microglia able to divide once · 0.1–3.75 %",
+    Td: "Doubling time (h)", Td_s: "Time to replication after activation · 25–45 h",
+    ko_activation: "Activation", ko_chemotaxis: "Chemotaxis", ko_phagocytosis: "Phagocytosis", ko_replication: "Replication",
+    day: "Day", plq: "Plaque objects", vol: "Plaque volume", cov: "Microglial coverage", act: "Activated / total microglia", cmono: "Monomer at source", reps: "Divisions", acts: "Activations",
+    view: "View", v_micro: "Microscopy", v_schem: "Schematic", lg_iba: "Iba1 · microglia (resting: ramified, activated: amoeboid)", lg_ab: "Aβ · plaque core, halo, soluble haze", lg_dapi: "DAPI · nuclei", lg_srcm: "Aβ source (dashed ring)",
+    lg_rest: "Resting microglia", lg_act: "Activated microglia", lg_plq: "Plaque (immovable object)", lg_mono: "Aβ monomer", lg_olig: "Aβ oligomer", lg_src: "Damaged neuron (Aβ source)",
+    c_pl: "Plaque objects", c_ac: "Activated microglia", c_cov: "Coverage of plaque surface", days: "days",
+    done: "Reached 360 days (paper horizon)",
+    val_h: "Does it reproduce the paper?",
+    val_t: "16 of the authors' 900 parameter sets × 5 conditions (80 runs), 90 days. Mean over sets.",
+    v_cond: "Condition", v_pl: "Plaque size vs control", v_cv: "Coverage vs control", v_paper: "Paper",
+    v_act: "Activation KO", v_che: "Chemotaxis KO", v_pha: "Phagocytosis KO", v_rep: "Replication KO",
+    v_mag: "Directions and ordering match the paper; our effect sizes are larger (16 sets, 90 days, our own random stream). The paper reports plaque size / coverage; the activation KO figure is derived from its statement that the phagocytosis KO is 5.0 % larger.",
+    val_x: "Other checks: larger plaques have lower coverage in the control (Spearman ρ = −0.88; paper r² = 0.79); a higher activation threshold gives larger plaques (ρ = 0.71); replication knockout has no significant effect (p = 0.32).",
+    val_l: "Limits: 16 sets not 900, 90 days not 360, different random number stream, so absolute numbers differ. The model has one fixed Aβ source and no microglia-driven plaque seeding, so it does not address early-stage effects of microglia depletion.",
+    cred: "Model: Weathered C, Bardehle S, Yoon C, Kumar N, Leyns CEG, Kennedy ME, Bloomingdale P, Pienaar E. CPT Pharmacometrics Syst Pharmacol 2024;13:449–463, doi:10.1002/psp4.13095. Original Repast code: doi:10.4231/2YEY-TD12 (CC0). This page is an independent re-implementation for education and research planning, not medical advice.",
+    tip: "voxel", mono: "monomer", olig: "oligomer", plaq: "plaque", occ: "occupant", e: "empty", r: "resting microglia", a: "activated microglia", pk: "plaque object"
+  },
+  tr: {
+    title: "MİKROGLİA · AMİLOİD", sub: "Ajan tabanlı model · Weathered ve ark. 2024'ün yeniden uygulaması · eğitim ve araştırma prototipi",
+    p_sim: "Simülasyon", reset: "Sıfırla", speed: "Hız", seed: "Tohum", slice: "Kesit z", proj: "Tüm z boyunca göster (maksimum izdüşüm)", grid: "Voksel ızgarasını göster",
+    p_pre: "Hazır ayarlar (makalenin parametre setleri)", pre_med: "Orta", pre_high: "Yüksek aktivasyon", pre_low: "Düşük aktivasyon",
+    pre_note: "Yazarların yayımladığı 900 setten 1, 2 ve 4 numaralı setler (1'den başlayarak). Yüksek aktivasyon plağı küçük tutar, düşük aktivasyon büyümesine izin verir.",
+    p_par: "Parametreler", ko_t: "Sanal knockout", sd: "Yayımlanmış kodu yeniden üret (ortak difüzyon katsayısı)",
+    sd_s: "Yazarların Java kodunda tek bir static değişken yüzünden monomer, oligomerin katsayısıyla (6e-9 yerine 0,8e-9 cm²/s) yayılıyor. Makaleyi yeniden üretmek için gerekli; amaçlanan fizik için işareti kaldır.",
+    p_dat: "Senin verin (CSV)", dat_sample: "Örnek CSV indir", dat_clear: "Veriyi temizle",
+    dat_note: "Ölçümlerini CSV olarak yükle (tarayıcıdan çıkmaz), üç grafikte nokta olarak göster. Sütunlar (başlık büyük/küçük harf fark etmez): day; plaque (voksel ya da nesne sayısı; ya da plaque_um3); active (aktif mikroglia sayısı); coverage (0–1 ya da yüzde). Yalnız day şart, eksik sütunlar atlanır. Bu görsel bir karşılaştırma ve ortalama mutlak fark, istatistiksel bir uyum testi değil.",
+    dat_none: "Veri yüklenmedi.", dat_rng: "simüle edilen günler içinde", dat_err: "Dosya okunamadı: 'day' sütunlu bir başlık satırı lazım.", dat_pts: "nokta", dat_mad: "modele ortalama mutlak fark",
+    p_out: "Ölçümler", p_ref: "Referans görüntü", p_val: "Doğrulama ve kaynaklar",
+    ref_note: "Kendi dosyalarından bir mikroskop görüntüsü yükle (tarayıcıdan çıkmaz). Kaydırıcıyla simülasyonun üstüne bindir. Simüle edilen kesit 400 × 400 µm; bir voksel = 20 µm.",
+    ref_op: "Simülasyon üzerinde şeffaflık",
+    n: "Mikroglia (sayı)", n_s: "Makale aralığı 192–768 (yoğunluk 3–12 ×10⁶ /cm³)",
+    T: "Aktivasyon eşiği", T_s: "Dinlenen mikrogliayı aktive eden monomer düzeyi · aralık 0,01–1",
+    P: "Kemotaksi olasılığı", P_s: "Aktif mikroglianın saatte hareket etme şansı · %1–100",
+    A: "Saatlik fagositoz", A_s: "Kendi voksel'inden saatte yenen monomer · 0,1–10",
+    F: "Çoğalan oran", F_s: "Bir kez bölünebilen mikroglia payı · %0,1–3,75",
+    Td: "İkiye katlanma süresi (saat)", Td_s: "Aktivasyondan sonra bölünmeye kadar süre · 25–45 saat",
+    ko_activation: "Aktivasyon", ko_chemotaxis: "Kemotaksi", ko_phagocytosis: "Fagositoz", ko_replication: "Çoğalma",
+    day: "Gün", plq: "Plak nesnesi", vol: "Plak hacmi", cov: "Mikroglia kaplaması", act: "Aktif / toplam mikroglia", cmono: "Kaynakta monomer", reps: "Bölünme", acts: "Aktivasyon",
+    view: "Görünüm", v_micro: "Mikroskop", v_schem: "Şematik", lg_iba: "Iba1 · mikroglia (dinlenen: dallanmış, aktif: amipsi)", lg_ab: "Aβ · plak çekirdeği, halo, çözünür sis", lg_dapi: "DAPI · çekirdekler", lg_srcm: "Aβ kaynağı (kesikli halka)",
+    lg_rest: "Dinlenen mikroglia", lg_act: "Aktif mikroglia", lg_plq: "Plak (hareketsiz nesne)", lg_mono: "Aβ monomer", lg_olig: "Aβ oligomer", lg_src: "Hasarlı nöron (Aβ kaynağı)",
+    c_pl: "Plak nesnesi", c_ac: "Aktif mikroglia", c_cov: "Plak yüzeyinin kaplanması", days: "gün",
+    done: "360 güne ulaşıldı (makalenin süresi)",
+    val_h: "Makaleyi yeniden üretiyor mu?",
+    val_t: "Yazarların 900 parametre setinden 16'sı × 5 koşul (80 çalıştırma), 90 gün. Setlerin ortalaması.",
+    v_cond: "Koşul", v_pl: "Plak boyutu / kontrol", v_cv: "Kaplama / kontrol", v_paper: "Makale",
+    v_act: "Aktivasyon KO", v_che: "Kemotaksi KO", v_pha: "Fagositoz KO", v_rep: "Çoğalma KO",
+    v_mag: "Yönler ve sıralama makaleyle uyuşuyor; bizim etki büyüklükleri daha yüksek (16 set, 90 gün, kendi rastgele akışımız). Makale plak boyutu / kaplama verir; aktivasyon KO değeri, fagositoz KO'nun %5,0 daha büyük olduğu ifadesinden türetildi.",
+    val_x: "Diğer kontroller: kontrolde büyük plakların kaplaması daha düşük (Spearman ρ = −0,88; makalede r² = 0,79); yüksek aktivasyon eşiği daha büyük plak veriyor (ρ = 0,71); çoğalma knockout'unun anlamlı etkisi yok (p = 0,32).",
+    val_l: "Sınırlar: 900 değil 16 set, 360 değil 90 gün, farklı rastgele sayı akışı; bu yüzden mutlak sayılar farklı. Modelde tek sabit Aβ kaynağı var ve mikrogliaya bağlı plak oluşumu yok; bu yüzden mikroglia tükenmesinin erken evre etkilerini ele almıyor.",
+    cred: "Model: Weathered C, Bardehle S, Yoon C, Kumar N, Leyns CEG, Kennedy ME, Bloomingdale P, Pienaar E. CPT Pharmacometrics Syst Pharmacol 2024;13:449–463, doi:10.1002/psp4.13095. Orijinal Repast kodu: doi:10.4231/2YEY-TD12 (CC0). Bu sayfa eğitim ve araştırma planlaması için bağımsız bir yeniden uygulamadır, tıbbi tavsiye değildir.",
+    tip: "voksel", mono: "monomer", olig: "oligomer", plaq: "plak", occ: "içerik", e: "boş", r: "dinlenen mikroglia", a: "aktif mikroglia", pk: "plak nesnesi"
+  }
+};
+let lang = "en"; const L = k => I[lang][k] || k;
+
+/* ======================= STATE & UI ======================= */
+const PRESETS = {
+  med:  { n: 356, T: 0.0825404185268019, P: 0.9332543007969915, A: 4.398791055950435, F: 0.03524916666666667, Td: 42.56666666666667, seed: 905047575 },
+  high: { n: 705, T: 0.0192, P: 0.0159, A: 2.041, F: 0.0078, Td: 26.96, seed: 2139335224 },
+  low:  { n: 498, T: 0.5710, P: 0.0136, A: 5.888, F: 0.0081, Td: 41.76, seed: 1834669519 }
+};
+const S = { ...PRESETS.med, ko: { activation: false, chemotaxis: false, phagocytosis: false, replication: false }, staticD: true };
+const SL = [
+  { k: "n",  min: 192, max: 768, log: false, step: 1, fmt: v => Math.round(v) },
+  { k: "T",  min: 0.01, max: 1, log: true, fmt: v => v.toFixed(3) },
+  { k: "P",  min: 0.01, max: 1, log: false, scale: 100, fmt: v => (v * 100).toFixed(1) + " %" },
+  { k: "A",  min: 0.1, max: 10, log: true, fmt: v => v.toFixed(2) },
+  { k: "F",  min: 0.001, max: 0.0375, log: false, fmt: v => (v * 100).toFixed(2) + " %" },
+  { k: "Td", min: 25, max: 45, log: false, fmt: v => v.toFixed(1) }
+];
+let sim = null, running = false, zSlice = 10, speed = 1, acc = 0, refImg = null;
+
+function buildSliders() {
+  const box = document.getElementById("sliders"); box.innerHTML = "";
+  SL.forEach(s => {
+    const d = document.createElement("div"); d.className = "sl";
+    d.innerHTML = `<div class="t"><span>${L(s.k)}</span><span id="v_${s.k}"></span></div><input type="range" id="r_${s.k}" min="0" max="1000"><small>${L(s.k + "_s")}</small>`;
+    box.appendChild(d);
+    const r = d.querySelector("input");
+    r.addEventListener("input", () => { S[s.k] = fromPos(s, r.value / 1000); show(s); });
+    r.addEventListener("change", () => resetSim());
+    show(s);
+  });
+  const ko = document.getElementById("kos"); ko.innerHTML = "";
+  ["activation", "chemotaxis", "phagocytosis", "replication"].forEach(k => {
+    const l = document.createElement("label"); l.className = "chk";
+    l.innerHTML = `<input type="checkbox" ${S.ko[k] ? "checked" : ""}><span>${L("ko_" + k)}</span>`;
+    l.querySelector("input").addEventListener("change", e => { S.ko[k] = e.target.checked; resetSim(); });
+    ko.appendChild(l);
+  });
+}
+function toPos(s, v) { return s.log ? Math.log(v / s.min) / Math.log(s.max / s.min) : (v - s.min) / (s.max - s.min); }
+function fromPos(s, u) { const v = s.log ? s.min * Math.pow(s.max / s.min, u) : s.min + u * (s.max - s.min); return s.k === "n" ? Math.round(v) : v; }
+function show(s) { document.getElementById("r_" + s.k).value = Math.round(1000 * Math.min(1, Math.max(0, toPos(s, S[s.k])))); document.getElementById("v_" + s.k).textContent = s.fmt(S[s.k]); }
+function syncAll() { SL.forEach(show); document.getElementById("seed").value = S.seed; document.getElementById("sD").checked = S.staticD; }
+
+function resetSim() { sim = new Sim({ ...S, ko: { ...S.ko } }); acc = 0; buildReadout(); drawAll(); }
+
+function applyText() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i]").forEach(e => { e.textContent = L(e.dataset.i); });
+  document.getElementById("lang").textContent = lang === "en" ? "TR" : "EN";
+  document.getElementById("slv").textContent = zSlice;
+  buildSliders(); buildReadout(); buildLegend(); buildVal(); syncAll(); dataStat();
+}
+function buildLegend() {
+  if (viewMode === "micro") { document.getElementById("legend").innerHTML = `<div><i style="background:#5fe88c"></i>${L("lg_iba")}</div><div><i style="background:#ff4aa0"></i>${L("lg_ab")}</div><div><i style="background:#4664ff"></i>${L("lg_dapi")}</div><div><i style="background:none;border:1.5px dashed #9aa6b0"></i>${L("lg_srcm")}</div>`; return; }
+  document.getElementById("legend").innerHTML =
+    `<div><i style="background:#7e93a8"></i>${L("lg_rest")}</div><div><i style="background:#8cd9c3"></i>${L("lg_act")}</div><div><i style="background:#e6b866;border-radius:2px"></i>${L("lg_plq")}</div>` +
+    `<div><i style="background:#46c8af;opacity:.7"></i>${L("lg_mono")}</div><div><i style="background:#966ee6;opacity:.7"></i>${L("lg_olig")}</div><div><i style="background:none;border:2px solid #e06161"></i>${L("lg_src")}</div>`;
+}
+function buildReadout() {
+  const rows = [["day", "d_day"], ["plq", "d_plq"], ["vol", "d_vol"], ["cov", "d_cov"], ["act", "d_act"], ["cmono", "d_mono"], ["acts", "d_acts"], ["reps", "d_reps"]];
+  document.getElementById("readout").innerHTML = rows.map(r => `<div class="kv"><span>${L(r[0])}</span><span id="${r[1]}">–</span></div>`).join("");
+}
+function buildVal() {
+  const row = (a, b, c, d) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td><td>${d}</td></tr>`;
+  document.getElementById("valbody").innerHTML =
+    `<div style="color:var(--brass);font-size:12px;margin-bottom:4px">${L("val_h")}</div><div class="note">${L("val_t")}</div>
+     <table style="margin:6px 0"><tr><th>${L("v_cond")}</th><th>${L("v_pl")}</th><th>${L("v_cv")}</th><th>${L("v_paper")}</th></tr>
+     ${row(L("v_act"), "+124 %", "−70 %", "≈ +89 % (derived) / ↓")}${row(L("v_che"), "+44 %", "−76 %", "+26.6 % / −70.4 %")}${row(L("v_pha"), "+132 %", "−33 %", "+98.0 % / 2× act. KO")}${row(L("v_rep"), "+3 % (ns)", "−19 %", "ns / ns")}</table>
+     <div class="note">${L("v_mag")}</div>
+     <div class="note">${L("val_x")}</div><div class="note" style="margin-top:6px">${L("val_l")}</div><div class="note" style="margin-top:6px;color:#9db3b9">${L("cred")}</div>`;
+}
+
+/* ======================= RENDER ======================= */
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+const field = document.createElement("canvas"); field.width = N; field.height = N; const fctx = field.getContext("2d"); const fimg = fctx.createImageData(N, N);
+function resize() {
+  const w = document.getElementById("cwrap"), s = Math.max(200, Math.floor(Math.min(w.clientWidth, w.clientHeight) - 2)), dpr = window.devicePixelRatio || 1;
+  cv.style.width = s + "px"; cv.style.height = s + "px"; cv.width = Math.round(s * dpr); cv.height = Math.round(s * dpr);
+  for (const id of ["ch1", "ch2", "ch3"]) { const c = document.getElementById(id); c.width = Math.round(c.clientWidth * dpr); c.height = Math.round(c.clientHeight * dpr); }
+  drawAll();
+}
+function drawAll() { if (!sim) return; draw(); drawCharts(); readout(); }
+
+function drawSchem() {
+  const W = cv.width, cs = W / N, proj = document.getElementById("proj").checked, z = zSlice;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#05080b"; ctx.fillRect(0, 0, W, W);
+  const d = fimg.data, mono = sim.mono, olig = sim.olig;
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
+    let m = 0, o = 0;
+    if (proj) { for (let k = 0; k < N; k++) { const i = vox(x, y, k); if (mono[i] > m) m = mono[i]; if (olig[i] > o) o = olig[i]; } }
+    else { const i = vox(x, y, z); m = mono[i]; o = olig[i]; }
+    const a = Math.min(1, Math.sqrt(m / 0.9)) * 0.8, b = Math.min(1, Math.sqrt(o / 0.4)) * 0.55, p = (y * N + x) * 4;
+    d[p] = Math.min(255, 5 + 70 * a + 150 * b); d[p + 1] = Math.min(255, 8 + 200 * a + 110 * b); d[p + 2] = Math.min(255, 11 + 175 * a + 230 * b); d[p + 3] = 255;
+  }
+  fctx.putImageData(fimg, 0, 0); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(field, 0, 0, W, W);
+  if (document.getElementById("grid").checked) {
+    ctx.strokeStyle = "rgba(160,190,200,.07)"; ctx.lineWidth = 1; ctx.beginPath();
+    for (let i = 1; i < N; i++) { ctx.moveTo(i * cs, 0); ctx.lineTo(i * cs, W); ctx.moveTo(0, i * cs); ctx.lineTo(W, i * cs); } ctx.stroke();
+  }
+  // source marker
+  if (proj || z === 10) {
+    const cx = 10.5 * cs, cy = 10.5 * cs, pulse = 0.5 + 0.5 * Math.sin(performance.now() / 380);
+    ctx.strokeStyle = "rgba(224,97,97," + (0.55 + 0.35 * pulse) + ")"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, cs * (0.42 + 0.07 * pulse), 0, 6.2832); ctx.stroke();
+  }
+  // plaque objects
+  const obj = sim.obj;
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
+    let hit = false, c = 0;
+    if (proj) { for (let k = 0; k < N; k++) { if (obj[vox(x, y, k)] === PLAQUE) { hit = true; c = Math.max(c, sim.plq[vox(x, y, k)]); } } }
+    else if (obj[vox(x, y, z)] === PLAQUE) { hit = true; c = sim.plq[vox(x, y, z)]; }
+    if (hit) {
+      const px = x * cs, py = y * cs, g = ctx.createRadialGradient(px + cs / 2, py + cs / 2, cs * 0.05, px + cs / 2, py + cs / 2, cs * 0.62);
+      g.addColorStop(0, "#f6d9a0"); g.addColorStop(1, "#c8923f"); ctx.fillStyle = g; ctx.globalAlpha = 0.93;
+      const r = cs * 0.08; ctx.beginPath(); ctx.roundRect(px + cs * 0.04, py + cs * 0.04, cs * 0.92, cs * 0.92, r); ctx.fill();
+      ctx.globalAlpha = 1; ctx.strokeStyle = "rgba(120,80,25,.75)"; ctx.lineWidth = 1; ctx.stroke();
+    }
+  }
+  // microglia
+  for (let i = 0; i < sim.n; i++) {
+    const dz = Math.abs(sim.az[i] - z); if (!proj && dz > 1) continue;
+    const al = proj ? 0.78 : (dz === 0 ? 1 : 0.26), px = (sim.ax[i] + 0.5) * cs, py = (sim.ay[i] + 0.5) * cs, act = sim.st[i] === ACTIVE;
+    ctx.globalAlpha = al;
+    if (act) {
+      ctx.strokeStyle = "#8cd9c3"; ctx.lineWidth = Math.max(1, cs * 0.05); ctx.beginPath();
+      for (let k = 0; k < 6; k++) { const a = sim.ang[i] + k * 1.0472 + 0.25 * Math.sin(k * 2.3 + sim.ang[i]), l = cs * (0.38 + 0.12 * ((k * 7 + i) % 3) / 2); ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); }
+      ctx.stroke(); ctx.fillStyle = "#8cd9c3"; ctx.beginPath(); ctx.arc(px, py, cs * 0.25, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = "#1c5a4b"; ctx.beginPath(); ctx.arc(px, py, cs * 0.1, 0, 6.2832); ctx.fill();
+    } else {
+      ctx.fillStyle = "#7e93a8"; ctx.beginPath(); ctx.arc(px, py, cs * (dz === 0 ? 0.15 : 0.11), 0, 6.2832); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+  tail(W, cs);
+}
+
+function tail(W, cs) {
+  // reference overlay
+  const op = +document.getElementById("refOp").value / 100;
+  if (refImg && op > 0) {
+    const s = Math.max(W / refImg.width, W / refImg.height), w = refImg.width * s, h = refImg.height * s; ctx.globalAlpha = op; ctx.drawImage(refImg, (W - w) / 2, (W - h) / 2, w, h); ctx.globalAlpha = 1;
+  }
+  // scale bar (100 um = 5 voxels)
+  ctx.fillStyle = "#e1ecee"; ctx.fillRect(W - 5 * cs - 14, W - 22, 5 * cs, 3); ctx.font = (12 * (window.devicePixelRatio || 1)) + "px Segoe UI"; ctx.textAlign = "right"; ctx.fillText("100 µm", W - 14, W - 28);
+}
+
+
+/* ---- confocal-style rendering: Iba1 (green) microglia, 6E10-like Abeta (magenta), DAPI (blue) ---- */
+let viewMode = "micro";
+const layer = document.createElement("canvas"), lctx = layer.getContext("2d");
+const noiseC = document.createElement("canvas"); noiseC.width = noiseC.height = 256;
+(function () { const g = noiseC.getContext("2d"), im = g.createImageData(256, 256), r = mulberry32(7);
+  for (let i = 0; i < 65536; i++) { const v = 4 + r() * r() * 30, p = i * 4; im.data[p] = v * 0.45; im.data[p + 1] = v * 0.8; im.data[p + 2] = v; im.data[p + 3] = 255; }
+  g.putImageData(im, 0, 0); })();
+const hash = i => { let h = Math.imul(i + 1, 2654435761) >>> 0; h ^= h >>> 15; return (h >>> 0) / 4294967296; };
+const restCache = new Map(); let cacheCs = 0;
+
+function mgPath(i, cs, act, ang0) {
+  const r = mulberry32(i * 7919 + 13), p = new Path2D();
+  if (!act) {
+    const n = 5 + ((r() * 3) | 0), base = r() * 6.2832;
+    for (let k = 0; k < n; k++) {
+      const a = base + k * 6.2832 / n + (r() - 0.5) * 0.5, L = cs * (0.5 + 0.55 * r()), bend = (r() - 0.5) * 0.9;
+      const ex = Math.cos(a) * L, ey = Math.sin(a) * L, mx = Math.cos(a + bend) * L * 0.55, my = Math.sin(a + bend) * L * 0.55;
+      p.moveTo(0, 0); p.quadraticCurveTo(mx, my, ex, ey);
+      for (let b = 0; b < 2; b++) {                       // secondary branches
+        const t = 0.45 + 0.3 * r(), bx = mx * t * 1.2 + ex * t * 0.2, by = my * t * 1.2 + ey * t * 0.2, ba = a + (b ? 1 : -1) * (0.5 + 0.6 * r()), bl = L * (0.28 + 0.3 * r());
+        p.moveTo(bx, by); p.lineTo(bx + Math.cos(ba) * bl, by + Math.sin(ba) * bl);
+      }
+    }
+  } else {
+    const n = 3 + ((r() * 2) | 0);
+    for (let k = 0; k < n; k++) {
+      const a = (k === 0 ? ang0 : ang0 + 1.2 + k * 6.2832 / n + (r() - 0.5) * 0.6), L = cs * (k === 0 ? 0.62 : 0.3 + 0.2 * r());
+      p.moveTo(0, 0); p.quadraticCurveTo(Math.cos(a + 0.2) * L * 0.5, Math.sin(a + 0.2) * L * 0.5, Math.cos(a) * L, Math.sin(a) * L);
+    }
+  }
+  return p;
+}
+function drawMG(i, px, py, cs, act, al, near) {
+  const dpr = window.devicePixelRatio || 1;
+  ctx.save(); ctx.translate(px, py); ctx.globalCompositeOperation = "lighter";
+  if (near) {                                              // out of focal plane: soft glow only
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, cs * 0.45); g.addColorStop(0, "rgba(90,255,140," + (0.35 * al) + ")"); g.addColorStop(1, "rgba(90,255,140,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, cs * 0.45, 0, 6.2832); ctx.fill(); ctx.restore(); return;
+  }
+  let path;
+  if (act) { path = mgPath(i, cs, true, Math.atan2(10.5 * cs - py, 10.5 * cs - px)); }
+  else { if (cacheCs !== cs) { restCache.clear(); cacheCs = cs; } path = restCache.get(i); if (!path) { path = mgPath(i, cs, false, 0); restCache.set(i, path); } }
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.strokeStyle = act ? "rgba(70,200,115," + (0.62 * al) + ")" : "rgba(80,230,130," + (0.7 * al) + ")";
+  ctx.lineWidth = Math.max(1 * dpr, cs * (act ? 0.05 : 0.028)); ctx.stroke(path);
+  if (act) { ctx.lineWidth = cs * 0.12; ctx.strokeStyle = "rgba(50,170,95," + (0.07 * al) + ")"; ctx.stroke(path); }
+  const sr = cs * (act ? 0.17 : 0.12), g = ctx.createRadialGradient(0, 0, 0, 0, 0, sr * 1.9);
+  g.addColorStop(0, "rgba(120,240,165," + (0.85 * al) + ")"); g.addColorStop(0.5, "rgba(60,200,110," + (0.6 * al) + ")"); g.addColorStop(1, "rgba(40,180,90,0)");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, sr * 1.9, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = "rgba(70,100,255," + (0.85 * al) + ")"; ctx.beginPath(); ctx.arc(cs * 0.012, 0, sr * 0.62, 0, 6.2832); ctx.fill();   // DAPI nucleus
+  ctx.restore();
+}
+function drawMicro() {
+  const W = cv.width, cs = W / N, proj = document.getElementById("proj").checked, z = zSlice;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; ctx.fillStyle = "#020306"; ctx.fillRect(0, 0, W, W);
+  ctx.globalAlpha = 0.7; ctx.fillStyle = ctx.createPattern(noiseC, "repeat"); ctx.fillRect(0, 0, W, W); ctx.globalAlpha = 1;
+  // soluble Abeta (diffuse magenta haze)
+  const d = fimg.data, mono = sim.mono, olig = sim.olig;
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
+    let m = 0, o = 0;
+    if (proj) { for (let k = 0; k < N; k++) { const i = vox(x, y, k); if (mono[i] > m) m = mono[i]; if (olig[i] > o) o = olig[i]; } } else { const i = vox(x, y, z); m = mono[i]; o = olig[i]; }
+    const a = Math.min(1, Math.sqrt(m / 0.9)) * 0.38 + Math.min(1, Math.sqrt(o / 0.4)) * 0.5, p = (y * N + x) * 4;
+    d[p] = 215 * a; d[p + 1] = 35 * a; d[p + 2] = 130 * a; d[p + 3] = 255;
+  }
+  fctx.putImageData(fimg, 0, 0); ctx.globalCompositeOperation = "lighter"; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(field, 0, 0, W, W);
+  // plaques (compact core + halo + radiating fibrils) on a separate layer so a blurred copy gives the halo
+  if (layer.width !== W) { layer.width = W; layer.height = W; }
+  lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, W, W); lctx.globalCompositeOperation = "lighter"; lctx.lineCap = "round";
+  const obj = sim.obj, z0 = proj ? 0 : Math.max(0, z - 1), z1 = proj ? N - 1 : Math.min(N - 1, z + 1);
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
+    let best = 9, bi = -1;
+    for (let k = z0; k <= z1; k++) if (obj[vox(x, y, k)] === PLAQUE) { const dz = proj ? 0 : Math.abs(k - z); if (dz < best) { best = dz; bi = vox(x, y, k); } }
+    if (bi < 0) continue;
+    const al = best === 0 ? 1 : 0.4, px = (x + 0.5) * cs, py = (y + 0.5) * cs, R = cs * (best === 0 ? 1.05 : 1.2);
+    const g = lctx.createRadialGradient(px, py, 0, px, py, R);
+    g.addColorStop(0, "rgba(255,190,225," + (0.42 * al) + ")"); g.addColorStop(0.6, "rgba(255,60,150," + (0.34 * al) + ")"); g.addColorStop(1, "rgba(190,20,110,0)");
+    lctx.fillStyle = g; lctx.beginPath(); lctx.arc(px, py, R, 0, 6.2832); lctx.fill();
+    const edge = [[1,0],[-1,0],[0,1],[0,-1]].some(o => { const nx = x + o[0], ny = y + o[1]; if (nx < 0 || ny < 0 || nx >= N || ny >= N) return false; for (let k = z0; k <= z1; k++) if (obj[vox(nx, ny, k)] === PLAQUE) return false; return true; });
+    if (edge && best === 0) {
+      lctx.strokeStyle = "rgba(255,110,185,0.38)"; lctx.lineWidth = Math.max(1, cs * 0.025); lctx.beginPath();
+      for (let f = 0; f < 3; f++) { const a = hash(bi * 5 + f) * 6.2832, l = cs * (0.75 + 0.5 * hash(bi * 11 + f)); lctx.moveTo(px + Math.cos(a) * cs * 0.4, py + Math.sin(a) * cs * 0.4); lctx.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); }
+      lctx.stroke();
+    }
+  }
+  ctx.filter = "blur(" + (cs * 0.45) + "px)"; ctx.globalAlpha = 0.7; ctx.drawImage(layer, 0, 0); ctx.filter = "none"; ctx.globalAlpha = 1; ctx.drawImage(layer, 0, 0);
+  // microglia (Iba1)
+  for (let i = 0; i < sim.n; i++) {
+    const dz = Math.abs(sim.az[i] - z); if (!proj && dz > 2) continue;
+    const al = proj ? 0.8 : (dz === 0 ? 1 : dz === 1 ? 0.45 : 0.2);
+    drawMG(i, (sim.ax[i] + 0.5 + (hash(i * 3) - 0.5) * 0.55) * cs, (sim.ay[i] + 0.5 + (hash(i * 3 + 1) - 0.5) * 0.55) * cs, cs, sim.st[i] === ACTIVE, al, !proj && dz > 0);
+  }
+  ctx.globalCompositeOperation = "source-over";
+  if (proj || z === 10) { const cx = 10.5 * cs, cy = 10.5 * cs; ctx.strokeStyle = "rgba(220,230,240,.22)"; ctx.setLineDash([4, 5]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, cs * 0.5, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]); }
+  const vg = ctx.createRadialGradient(W / 2, W / 2, W * 0.35, W / 2, W / 2, W * 0.75); vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.55)"); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, W);
+  tail(W, cs);
+}
+function draw() { if (viewMode === "micro") drawMicro(); else drawSchem(); }
+
+function drawCharts() {
+  const h = sim.hist, series = [
+    ["ch1", h.pl, "#e6b866", L("c_pl"), v => v.toFixed(0)],
+    ["ch2", h.ac, "#8cd9c3", L("c_ac"), v => v.toFixed(0)],
+    ["ch3", h.cov.map(v => v * 100), "#eda957", L("c_cov") + " (%)", v => v.toFixed(0)]
+  ];
+  const dpr = window.devicePixelRatio || 1;
+  for (const [id, ys, col, title, f] of series) {
+    const c = document.getElementById(id), g = c.getContext("2d"), W = c.width, H = c.height, pad = 6 * dpr, top = 20 * dpr, bot = 16 * dpr, left = 8 * dpr;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
+    g.fillStyle = "#9db3b9"; g.font = 11 * dpr + "px Segoe UI"; g.textAlign = "left"; g.fillText(title, left, 14 * dpr);
+    const uk = id === "ch1" ? "pl" : id === "ch2" ? "ac" : "cov", uy = userData ? userData[uk].map(v => id === "ch3" ? v * 100 : v) : [];
+    const finite = ys.concat(uy).filter(v => v === v), ymax = Math.max(1, ...finite) * 1.08, xmax = Math.max(30, sim.t / 24, ...(userData ? userData.day : [0]));
+    g.strokeStyle = "rgba(109,135,148,.3)"; g.lineWidth = 1; g.strokeRect(left, top, W - left - pad, H - top - bot);
+    g.fillStyle = "#7f949b"; g.textAlign = "right"; g.fillText(f(ymax / 1.08), W - pad - 2, top + 11 * dpr); g.textAlign = "center"; g.fillText(Math.round(xmax) + " " + L("days"), W - pad - 30 * dpr, H - 3 * dpr);
+    g.strokeStyle = col; g.lineWidth = 2 * dpr; g.beginPath(); let started = false;
+    for (let i = 0; i < ys.length; i++) {
+      if (ys[i] !== ys[i]) { started = false; continue; }
+      const x = left + (h.t[i] / xmax) * (W - left - pad), y = H - bot - (ys[i] / ymax) * (H - top - bot);
+      if (!started) { g.moveTo(x, y); started = true; } else g.lineTo(x, y);
+    }
+    g.stroke();
+    for (let i = 0; i < uy.length; i++) {          // user data: hollow dots
+      if (uy[i] !== uy[i]) continue;
+      const x = left + (userData.day[i] / xmax) * (W - left - pad), y = H - bot - (uy[i] / ymax) * (H - top - bot);
+      g.beginPath(); g.arc(x, y, 3.2 * dpr, 0, 7); g.fillStyle = "#070b12"; g.fill(); g.strokeStyle = "#ffffff"; g.lineWidth = 1.6 * dpr; g.stroke();
+    }
+  }
+  if (userData) dataStat();
+}
+
+/* ======================= USER DATA (CSV) ======================= */
+let userData = null;   // {day:[], pl:[], ac:[], cov:[]}  (cov as fraction, missing = NaN)
+function parseCSV(text) {
+  const rows = text.replace(/\r/g, "").split("\n").map(r => r.trim()).filter(r => r && !r.startsWith("#"));
+  if (rows.length < 2) return null;
+  const sep = rows[0].includes(";") ? ";" : rows[0].includes("\t") ? "\t" : ",";
+  const head = rows[0].split(sep).map(h => h.trim().toLowerCase());
+  const col = names => head.findIndex(h => names.includes(h));
+  const iD = col(["day", "days", "gun", "gün", "t"]), iP = col(["plaque", "plaque_voxels", "plaque_objects", "plak"]),
+        iU = col(["plaque_um3", "plaque_volume_um3"]), iA = col(["active", "active_microglia", "n_active", "aktif"]),
+        iC = col(["coverage", "cov", "kaplama"]);
+  if (iD < 0) return null;
+  const d = { day: [], pl: [], ac: [], cov: [] }, num = v => { const x = parseFloat((v || "").replace(",", ".")); return x === x ? x : NaN; };
+  for (const r of rows.slice(1)) {
+    const c = r.split(sep), day = num(c[iD]); if (day !== day) continue;
+    d.day.push(day);
+    d.pl.push(iP >= 0 ? num(c[iP]) : iU >= 0 ? num(c[iU]) / 8000 : NaN);
+    d.ac.push(iA >= 0 ? num(c[iA]) : NaN);
+    d.cov.push(iC >= 0 ? num(c[iC]) : NaN);
+  }
+  const mc = Math.max(...d.cov.filter(v => v === v), 0); if (mc > 1.5) d.cov = d.cov.map(v => v / 100);   // percent -> fraction
+  return d.day.length ? d : null;
+}
+function interp(ts, ys, t) {
+  if (!ts.length) return NaN; if (t < ts[0] || t > ts[ts.length - 1]) return NaN;
+  let i = 0; while (i < ts.length - 1 && ts[i + 1] < t) i++;
+  const j = Math.min(i + 1, ts.length - 1), a = ts[i], b = ts[j]; if (a === b) return ys[i];
+  return ys[i] + (ys[j] - ys[i]) * (t - a) / (b - a);
+}
+function dataStat() {
+  const el = document.getElementById("datStat"); if (!el) return;
+  if (!userData) { el.textContent = L("dat_none"); return; }
+  const h = sim ? sim.hist : null, out = [];
+  [["c_pl", "pl", "pl", 1], ["c_ac", "ac", "ac", 1], ["c_cov", "cov", "cov", 100]].forEach(([k, uk, hk, mul]) => {
+    const pts = userData.day.map((t, i) => [userData[uk][i], h ? interp(h.t, h[hk], t) : NaN]).filter(([a, b]) => a === a);
+    if (!pts.length) return;
+    const ok = pts.filter(([a, b]) => b === b);
+    const mad = ok.length ? ok.reduce((s, [a, b]) => s + Math.abs(a - b), 0) / ok.length * mul : NaN;
+    out.push(`${L(k)}: ${pts.length} ${L("dat_pts")}` + (mad === mad ? `, ${L("dat_mad")} ${mad.toFixed(mul === 100 ? 1 : 2)}${mul === 100 ? " %" : ""} (${ok.length} ${L("dat_rng")})` : ""));
+  });
+  el.textContent = out.join("  ·  ") || L("dat_none");
+}
+document.getElementById("datFile").onchange = e => {
+  const f = e.target.files[0]; if (!f) return; const r = new FileReader();
+  r.onload = () => { const d = parseCSV(String(r.result)); if (!d) { userData = null; document.getElementById("datStat").textContent = L("dat_err"); } else { userData = d; dataStat(); } if (sim) drawCharts(); };
+  r.readAsText(f);
+};
+document.getElementById("datClear").onclick = () => { userData = null; document.getElementById("datFile").value = ""; dataStat(); if (sim) drawCharts(); };
+document.getElementById("datSample").onclick = () => {
+  const csv = "day,plaque,active,coverage\n5,2,10,0.30\n10,6,20,0.35\n20,7,22,0.33\n40,7,22,0.40\n90,7,22,0.37\n";
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "example_data.csv"; a.click();
+};
+function readout() {
+  const e = id => document.getElementById(id); if (!e("d_day")) return;
+  const cov = sim.coverage();
+  e("d_day").textContent = (sim.t / 24).toFixed(1);
+  e("d_plq").textContent = sim.nPlaque; e("d_vol").textContent = (sim.nPlaque * 8000 / 1000).toFixed(0) + " ×10³ µm³";
+  e("d_cov").textContent = cov === cov ? (cov * 100).toFixed(0) + " %" : "–";
+  e("d_act").textContent = sim.nAct + " / " + sim.n; e("d_mono").textContent = sim.mono[CENTER].toFixed(3);
+  e("d_acts").textContent = sim.nActEver; e("d_reps").textContent = sim.nRep;
+}
+
+/* ======================= LOOP & EVENTS ======================= */
+function frame(now) {
+  if (running && sim) {
+    const dt = Math.min(100, now - (frame.last || now)); acc += dt / 1000 * speed * 24;
+    const t0 = performance.now(); let n = Math.floor(acc); acc -= n;
+    while (n > 0 && performance.now() - t0 < 12 && sim.t < 8640) { sim.tick(); n--; }
+    acc = Math.min(acc + n, 48);
+    if (sim.t >= 8640) { running = false; setPlay(); document.getElementById("tip").textContent = L("done"); }
+    drawAll();
+  } else if (sim) { draw(); }
+  frame.last = now; requestAnimationFrame(frame);
+}
+function setPlay() { const b = document.getElementById("play"); b.textContent = running ? "⏸" : "▶"; b.classList.toggle("on", running); }
+document.getElementById("play").onclick = () => { running = !running; setPlay(); };
+document.getElementById("reset").onclick = () => { resetSim(); };
+document.getElementById("speed").onchange = e => { speed = +e.target.value; };
+document.getElementById("sliceZ").oninput = e => { zSlice = +e.target.value; document.getElementById("slv").textContent = zSlice; };
+document.getElementById("seed").onchange = e => { S.seed = (+e.target.value) >>> 0; resetSim(); };
+document.getElementById("newseed").onclick = () => { S.seed = (Math.random() * 4294967295) >>> 0; document.getElementById("seed").value = S.seed; resetSim(); };
+document.getElementById("sD").onchange = e => { S.staticD = e.target.checked; resetSim(); };
+document.getElementById("view").onchange = e => { viewMode = e.target.value; buildLegend(); draw(); };
+document.getElementById("lang").onclick = () => { lang = lang === "en" ? "tr" : "en"; applyText(); drawAll(); };
+document.querySelectorAll("[data-pre]").forEach(b => b.onclick = () => { Object.assign(S, PRESETS[b.dataset.pre]); S.ko = { activation: false, chemotaxis: false, phagocytosis: false, replication: false }; buildSliders(); syncAll(); resetSim(); });
+document.querySelectorAll(".ph").forEach(h => h.onclick = () => { const p = h.parentElement; p.classList.toggle("folded"); h.querySelector("b").textContent = p.classList.contains("folded") ? "+" : "–"; });
+document.getElementById("refFile").onchange = e => {
+  const f = e.target.files[0]; if (!f) return; const url = URL.createObjectURL(f), im = new Image();
+  im.onload = () => { refImg = im; const pv = document.getElementById("refPrev"); pv.src = url; pv.style.display = "block"; };
+  im.src = url;
+};
+document.getElementById("refOp").oninput = e => { document.getElementById("refOv").textContent = e.target.value + "%"; };
+document.getElementById("proj").onchange = () => draw(); document.getElementById("grid").onchange = () => draw();
+cv.addEventListener("mousemove", ev => {
+  if (!sim) return; const r = cv.getBoundingClientRect(), x = Math.floor((ev.clientX - r.left) / r.width * N), y = Math.floor((ev.clientY - r.top) / r.height * N);
+  if (x < 0 || y < 0 || x >= N || y >= N) return; const i = vox(x, y, zSlice), o = sim.obj[i];
+  const occ = o === EMPTY ? L("e") : o === RESTING ? L("r") : o === ACTIVE ? L("a") : L("pk");
+  document.getElementById("tip").textContent = `${L("tip")} (${x}, ${y}, ${zSlice}) · ${L("mono")} ${sim.mono[i].toFixed(3)} · ${L("olig")} ${sim.olig[i].toFixed(3)} · ${L("plaq")} ${sim.plq[i].toFixed(2)} · ${occ}`;
+});
+window.addEventListener("keydown", e => { if (["INPUT","SELECT","BUTTON"].includes(e.target.tagName)) return; if (e.code === "Space") { e.preventDefault(); document.getElementById("play").click(); } if (e.key === "r" || e.key === "R") resetSim(); });
+window.addEventListener("resize", resize);
+
+applyText(); resetSim(); resize(); setPlay(); requestAnimationFrame(frame);
+window.__abm = { Sim, S, get sim() { return sim; } };
+</script>
+</body>
+</html>

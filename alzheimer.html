@@ -472,11 +472,14 @@ function applyText() {
   buildSliders(); buildExt(); buildReadout(); buildLegend(); buildVal(); syncAll(); dataStat();
 }
 function buildLegend() {
+  buildLegendBase();
+  if (S.ldDays > 0) document.getElementById("legend").insertAdjacentHTML("beforeend", `<div><i style="background:#ffbe3c;border-radius:50%"></i>${L("ld_note")}</div>`);
+}
+function buildLegendBase() {
   if (viewMode === "micro") { document.getElementById("legend").innerHTML = `<div><i style="background:#5fe88c"></i>${L("lg_iba")}</div><div><i style="background:#ff4aa0"></i>${L("lg_ab")}</div><div><i style="background:#4664ff"></i>${L("lg_dapi")}</div><div><i style="background:none;border:1.5px dashed #9aa6b0"></i>${L("lg_srcm")}</div>`; return; }
   document.getElementById("legend").innerHTML =
     `<div><i style="background:#7e93a8"></i>${L("lg_rest")}</div><div><i style="background:#8cd9c3"></i>${L("lg_act")}</div><div><i style="background:#e6b866;border-radius:2px"></i>${L("lg_plq")}</div>` +
-    `<div><i style="background:#46c8af;opacity:.7"></i>${L("lg_mono")}</div><div><i style="background:#966ee6;opacity:.7"></i>${L("lg_olig")}</div><div><i style="background:none;border:2px solid #e06161"></i>${L("lg_src")}</div>` +
-    (S.ldDays > 0 ? `<div><i style="background:#ffbe3c;border-radius:50%"></i>${L("ld_note")}</div>` : "");
+    `<div><i style="background:#46c8af;opacity:.7"></i>${L("lg_mono")}</div><div><i style="background:#966ee6;opacity:.7"></i>${L("lg_olig")}</div><div><i style="background:none;border:2px solid #e06161"></i>${L("lg_src")}</div>`;
 }
 function buildReadout() {
   const rows = [["day", "d_day"], ["plq", "d_plq"], ["vol", "d_vol"], ["cov", "d_cov"], ["act", "d_act"], ["cmono", "d_mono"], ["acts", "d_acts"], ["reps", "d_reps"]];

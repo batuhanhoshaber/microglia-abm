@@ -91,6 +91,7 @@ a{color:var(--mint)}
         <div class="row"><label data-i="seed">Seed</label><input id="seed" type="number" style="width:118px"><button id="newseed">🎲</button></div>
         <div class="sl"><div class="t"><span data-i="slice">Slice z</span><span id="slv"></span></div><input id="sliceZ" type="range" min="0" max="19" value="10"></div>
         <label class="chk"><input type="checkbox" id="proj"><span data-i="proj">Project through all z (max projection)</span></label>
+        <label class="chk"><input type="checkbox" id="synview" checked><span data-i="syn_show">Show synapse loss and tau (neuron layer)</span></label>
         <label class="chk"><input type="checkbox" id="grid" checked><span data-i="grid">Show voxel grid</span></label>
       </div></div>
 
@@ -161,6 +162,7 @@ const IDX26 = []; OFF27.forEach((o, i) => { if (o[0] || o[1] || o[2]) IDX26.push
 
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
+const SYN_EC50 = 0.1128, SYN_H = 2.60, NEU_PER_VOX = 0.8;   // Hill fit to Koffie 2009 distance profile; 0.8 neurons per 20 um voxel (assumption from 6.68e4-12.3e4 /mm3)
 class Sim {
   /* p: {n, T, P (0..1), A, F (0..1), Td, ko:{activation,chemotaxis,phagocytosis,replication}, staticD, seed} */
   constructor(p) {
@@ -183,6 +185,7 @@ class Sim {
     this.n = 0;
     /* OPTIONAL HYPOTHESIS EXTENSIONS (default OFF => identical to the published model). Separate RNG streams. */
     this.ld = new Uint8Array(cap); this.nDeath = 0; this.ldHours = 0;
+    this.syn = new Float32Array(NV).fill(1); this.neu = new Float32Array(NV).fill(NEU_PER_VOX); this.tau = new Float32Array(NV); this.tau2 = new Float32Array(NV);
     this.trng = mulberry32((p.seed ^ 0x9e3779b9) >>> 0); this.lrng = mulberry32((p.seed ^ 0x51ed270b) >>> 0);
     const rng = this.rng;
     while (this.n < p.n) {
@@ -221,6 +224,28 @@ class Sim {
       else if (r() < kLD) this.ld[i] = 1;
     }
   }
+  _neuronStep() {   // neuron/synapse layer: observer of the amyloid field, never feeds back (ASSUMPTION layer, see REPORT_neuron_layer_v0.md)
+    const o = this.olig, obj = this.obj, syn = this.syn, neu = this.neu, tau = this.tau, t2 = this.tau2, P = this.p;
+    const kN = P.kN || 0, kS = P.kSeed || 0, kSp = P.kSpread || 0, kT = P.kTau || 0;
+    for (let i = 0; i < NV; i++) {
+      if (obj[i] === PLAQUE) { syn[i] = 0; continue; }
+      const tgt = 1 - 1 / (1 + Math.pow(SYN_EC50 / Math.max(o[i], 1e-9), SYN_H));
+      syn[i] += (tgt - syn[i]) * (tgt < syn[i] ? 1 / 24 : 1 / 240);
+      if (kN > 0 && neu[i] > 0) { const loss = 1 - syn[i]; if (loss > 0.2) neu[i] *= Math.exp(-kN * (loss - 0.2) / 0.8); }
+    }
+    if (kS > 0) {
+      for (let i = 0; i < NV; i++) {
+        let near = obj[i] === PLAQUE, sp = 0;
+        for (let k = 0; k < 6; k++) { const j = NB6[i * 6 + k]; if (obj[j] === PLAQUE) near = true; sp += tau[j]; }
+        const v = tau[i] + (near ? kS * (1 - tau[i]) : 0) + kSp * (sp / 6) * (1 - tau[i]); t2[i] = v > 1 ? 1 : v;
+        if (kT > 0 && neu[i] > 0 && t2[i] > 0) neu[i] *= Math.exp(-kT * t2[i]);
+      }
+      this.tau = t2; this.tau2 = tau;
+    }
+  }
+  synMean() { let s = 0; for (let i = 0; i < NV; i++) s += this.syn[i]; return s / NV; }
+  neuLoss() { let s = 0; for (let i = 0; i < NV; i++) s += this.neu[i]; return 1 - s / (NV * NEU_PER_VOX); }
+  tauMean() { let s = 0; for (let i = 0; i < NV; i++) s += this.tau[i]; return s / NV; }
   nLD() { let c = 0; for (let i = 0; i < this.n; i++) if (this.ld[i]) c++; return c; }
 
   tick() {
@@ -294,6 +319,7 @@ class Sim {
       }
     }
     this.mono = m; this.m2 = m2; this.olig = o; this.o2 = o2;
+    this._neuronStep();
     if (this.t % 6 === 0) this._sample();
   }
   coverage() {
@@ -391,7 +417,12 @@ Object.assign(I.en, {
   ldDays: "Lipid-droplet state: days to convert", ldDays_s: "Mean days for an activated microglia to become lipid-droplet type (low phagocytosis; APOE4 idea, Haney 2024) · 0 = off",
   ldRevDays: "Reversal: mean days back to active", ldRevDays_s: "0 = irreversible",
   ldF: "Phagocytosis of lipid-droplet cells", ldF_s: "Fraction of normal phagocytosis kept · in this model nothing changes above about 10 %",
-  d_ld: "Lipid-droplet cells", d_deaths: "Replaced cells", ld_note: "amber dot = lipid-droplet cell"
+  d_ld: "Lipid-droplet cells", d_deaths: "Replaced cells", ld_note: "amber dot = lipid-droplet cell",
+  kN: "Neuron death rate (stress above 20 % synapse loss)", kN_s: "Hazard per hour at full stress · 0 = off · about 9×10⁻⁵ /h reproduces the neuron-loss-per-plaque-load ratio implied by Bondolfi 2002 on the medium preset (calibrated to one derived ratio at one time point; the low preset is about 2.5× off)",
+  kSeed: "Tau seeding next to plaques", kSeed_s: "Fraction converted per hour in voxels touching a plaque · 0 = off · NOT CALIBRATED, no quantitative source at this scale (idea from He 2018)",
+  kSpread: "Tau spread between voxels", kSpread_s: "Per hour, to neighbouring voxels · 0 = off · NOT CALIBRATED; the outcome is set by this number",
+  kTau: "Neuron death from tau", kTau_s: "Hazard per hour at full tau load · 0 = off · NOT CALIBRATED",
+  d_syn: "Synapse density (grid mean)", d_nloss: "Neuron loss", d_tau: "Tau-positive volume", syn_show: "Show synapse loss and tau (neuron layer)", lg_syn: "Synapse loss (orange)", lg_tau: "Tau (yellow-brown)"
 });
 Object.assign(I.tr, {
   p_ext: "Eklentiler (hipotez, varsayılan kapalı)",
@@ -401,7 +432,12 @@ Object.assign(I.tr, {
   ldDays: "Lipit damlacık durumu: dönüşüm süresi (gün)", ldDays_s: "Aktif mikrogliyanın lipit damlacıklı tipe (düşük fagositoz; APOE4 fikri, Haney 2024) dönüşmesi için ortalama gün · 0 = kapalı",
   ldRevDays: "Geri dönüş: aktife dönmek için ortalama gün", ldRevDays_s: "0 = geri dönüşsüz",
   ldF: "Lipit damlacıklı hücrelerin fagositozu", ldF_s: "Korunan normal fagositoz oranı · bu modelde yaklaşık %10'un üstünde hiçbir şey değişmiyor",
-  d_ld: "Lipit damlacıklı hücre", d_deaths: "Yenilenen hücre", ld_note: "kehribar nokta = lipit damlacıklı hücre"
+  d_ld: "Lipit damlacıklı hücre", d_deaths: "Yenilenen hücre", ld_note: "kehribar nokta = lipit damlacıklı hücre",
+  kN: "Nöron ölüm hızı (sinaps kaybı %20'yi aşınca)", kN_s: "Tam stresteki saatlik tehlike · 0 = kapalı · yaklaşık 9×10⁻⁵ /sa, orta preset'te Bondolfi 2002'den türetilen nöron kaybı / plak yükü oranını veriyor (tek türetilmiş orana ve tek zamana kalibre; düşük preset yaklaşık 2,5 kat sapıyor)",
+  kSeed: "Plak yanında tau tohumlama", kSeed_s: "Plağa değen voksellerde saatlik dönüşen oran · 0 = kapalı · KALİBRE DEĞİL, bu ölçekte nicel kaynak yok (fikir He 2018'den)",
+  kSpread: "Vokseller arası tau yayılımı", kSpread_s: "Komşu voksellere saatlik · 0 = kapalı · KALİBRE DEĞİL; sonucu bu sayı belirliyor",
+  kTau: "Tau'dan nöron ölümü", kTau_s: "Tam tau yükünde saatlik tehlike · 0 = kapalı · KALİBRE DEĞİL",
+  d_syn: "Sinaps yoğunluğu (grid ortalaması)", d_nloss: "Nöron kaybı", d_tau: "Tau pozitif hacim", syn_show: "Sinaps kaybı ve tau'yu göster (nöron katmanı)", lg_syn: "Sinaps kaybı (turuncu)", lg_tau: "Tau (sarı-kahve)"
 });
 let lang = "en"; const L = k => I[lang][k] || k;
 
@@ -411,7 +447,7 @@ const PRESETS = {
   high: { n: 705, T: 0.0192, P: 0.0159, A: 2.041, F: 0.0078, Td: 26.96, seed: 2139335224 },
   low:  { n: 498, T: 0.5710, P: 0.0136, A: 5.888, F: 0.0081, Td: 41.76, seed: 1834669519 }
 };
-const S = { ...PRESETS.med, turn: 0, turnInherit: false, ldDays: 0, ldRevDays: 0, ldF: 0.05, ko: { activation: false, chemotaxis: false, phagocytosis: false, replication: false }, staticD: true };
+const S = { ...PRESETS.med, turn: 0, turnInherit: false, ldDays: 0, ldRevDays: 0, ldF: 0.05, kN: 0, kSeed: 0, kSpread: 0, kTau: 0, ko: { activation: false, chemotaxis: false, phagocytosis: false, replication: false }, staticD: true };
 const SL = [
   { k: "n",  min: 192, max: 768, log: false, step: 1, fmt: v => Math.round(v) },
   { k: "T",  min: 0.01, max: 1, log: true, fmt: v => v.toFixed(3) },
@@ -445,7 +481,11 @@ const EXT = [
   { k: "turn", min: 0, max: 30, step: 1, fmt: v => v ? v + "×" : "off" },
   { k: "ldDays", min: 0, max: 365, step: 5, fmt: v => v ? v + " d" : "off" },
   { k: "ldRevDays", min: 0, max: 60, step: 1, fmt: v => v ? v + " d" : "irreversible" },
-  { k: "ldF", min: 0, max: 1, step: 0.01, fmt: v => Math.round(v * 100) + " %" }
+  { k: "ldF", min: 0, max: 1, step: 0.01, fmt: v => Math.round(v * 100) + " %" },
+  { k: "kN", min: 0, max: 0.0003, step: 0.00001, fmt: v => v ? (v * 1e5).toFixed(0) + "×10⁻⁵ /h" : "off" },
+  { k: "kSeed", min: 0, max: 0.003, step: 0.0001, fmt: v => v ? v.toFixed(4) + " /h" : "off" },
+  { k: "kSpread", min: 0, max: 0.01, step: 0.0005, fmt: v => v ? v.toFixed(4) + " /h" : "off" },
+  { k: "kTau", min: 0, max: 0.003, step: 0.0001, fmt: v => v ? v.toFixed(4) + " /h" : "off" }
 ];
 function buildExt() {
   const box = document.getElementById("extsl"); box.innerHTML = "";
@@ -479,7 +519,7 @@ function buildLegend() {
   if (S.ldDays > 0) document.getElementById("legend").insertAdjacentHTML("beforeend", `<div><i style="background:#ffbe3c;border-radius:50%"></i>${L("ld_note")}</div>`);
 }
 function buildLegendBase() {
-  if (viewMode === "micro") { document.getElementById("legend").innerHTML = `<div><i style="background:#5fe88c"></i>${L("lg_iba")}</div><div><i style="background:#ff4aa0"></i>${L("lg_ab")}</div><div><i style="background:#4664ff"></i>${L("lg_dapi")}</div><div><i style="background:none;border:1.5px dashed #9aa6b0"></i>${L("lg_srcm")}</div>`; return; }
+  if (viewMode === "micro") { document.getElementById("legend").innerHTML = `<div><i style="background:#5fe88c"></i>${L("lg_iba")}</div><div><i style="background:#ff4aa0"></i>${L("lg_ab")}</div><div><i style="background:#4664ff"></i>${L("lg_dapi")}</div><div><i style="background:none;border:1.5px dashed #9aa6b0"></i>${L("lg_srcm")}</div><div><i style="background:#e68214"></i>${L("lg_syn")}</div><div><i style="background:#be961e"></i>${L("lg_tau")}</div>`; return; }
   document.getElementById("legend").innerHTML =
     `<div><i style="background:#7e93a8"></i>${L("lg_rest")}</div><div><i style="background:#8cd9c3"></i>${L("lg_act")}</div><div><i style="background:#e6b866;border-radius:2px"></i>${L("lg_plq")}</div>` +
     `<div><i style="background:#46c8af;opacity:.7"></i>${L("lg_mono")}</div><div><i style="background:#966ee6;opacity:.7"></i>${L("lg_olig")}</div><div><i style="background:none;border:2px solid #e06161"></i>${L("lg_src")}</div>`;
@@ -488,6 +528,7 @@ function buildReadout() {
   const rows = [["day", "d_day"], ["plq", "d_plq"], ["vol", "d_vol"], ["cov", "d_cov"], ["act", "d_act"], ["cmono", "d_mono"], ["acts", "d_acts"], ["reps", "d_reps"]];
   if (S.turn > 0) rows.push(["d_deaths", "d_deaths"]);
   if (S.ldDays > 0) rows.push(["d_ld", "d_ld"]);
+  rows.push(["d_syn", "d_syn"]); if (S.kN > 0 || S.kSeed > 0) rows.push(["d_nloss", "d_nloss"]); if (S.kSeed > 0) rows.push(["d_tau", "d_tau"]);
   document.getElementById("readout").innerHTML = rows.map(r => `<div class="kv"><span>${L(r[0])}</span><span id="${r[1]}">–</span></div>`).join("");
 }
 function buildVal() {
@@ -640,6 +681,17 @@ function drawMicro() {
     d[p] = 215 * a; d[p + 1] = 35 * a; d[p + 2] = 130 * a; d[p + 3] = 255;
   }
   fctx.putImageData(fimg, 0, 0); ctx.globalCompositeOperation = "lighter"; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(field, 0, 0, W, W);
+  // neuron layer overlay: synapse loss (orange) and tau (yellow-brown)
+  if (document.getElementById("synview").checked) {
+    const dd = fimg.data, sy = sim.syn, ta = sim.tau;
+    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
+      let ls = 0, tt = 0;
+      if (proj) { for (let k = 0; k < N; k++) { const i = vox(x, y, k); if (1 - sy[i] > ls) ls = 1 - sy[i]; if (ta[i] > tt) tt = ta[i]; } } else { const i = vox(x, y, z); ls = 1 - sy[i]; tt = ta[i]; }
+      const a = Math.min(1, ls * 1.6), b = Math.min(1, tt), p = (y * N + x) * 4;
+      dd[p] = 255 * a * 0.9 + 190 * b * 0.8; dd[p + 1] = 130 * a * 0.9 + 150 * b * 0.8; dd[p + 2] = 20 * a * 0.9 + 30 * b * 0.8; dd[p + 3] = 255;
+    }
+    fctx.putImageData(fimg, 0, 0); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.55; ctx.drawImage(field, 0, 0, W, W); ctx.globalAlpha = 1;
+  }
   // plaques (compact core + halo + radiating fibrils) on a separate layer so a blurred copy gives the halo
   if (layer.width !== W) { layer.width = W; layer.height = W; }
   lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, W, W); lctx.globalCompositeOperation = "lighter"; lctx.lineCap = "round";
@@ -766,6 +818,9 @@ function readout() {
   e("d_acts").textContent = sim.nActEver; e("d_reps").textContent = sim.nRep;
   if (e("d_deaths")) e("d_deaths").textContent = sim.nDeath;
   if (e("d_ld")) e("d_ld").textContent = sim.nLD() + " / " + sim.nAct;
+  if (e("d_syn")) e("d_syn").textContent = (sim.synMean() * 100).toFixed(2) + " %";
+  if (e("d_nloss")) e("d_nloss").textContent = (sim.neuLoss() * 100).toFixed(2) + " %";
+  if (e("d_tau")) e("d_tau").textContent = (sim.tauMean() * 100).toFixed(1) + " %";
 }
 
 /* ======================= LOOP & EVENTS ======================= */
@@ -788,6 +843,7 @@ document.getElementById("sliceZ").oninput = e => { zSlice = +e.target.value; doc
 document.getElementById("seed").onchange = e => { S.seed = (+e.target.value) >>> 0; resetSim(); };
 document.getElementById("newseed").onclick = () => { S.seed = (Math.random() * 4294967295) >>> 0; document.getElementById("seed").value = S.seed; resetSim(); };
 document.getElementById("sD").onchange = e => { S.staticD = e.target.checked; resetSim(); };
+document.getElementById("synview").onchange = () => { draw(); };
 document.getElementById("view").onchange = e => { viewMode = e.target.value; buildLegend(); draw(); };
 document.getElementById("lang").onclick = () => { lang = lang === "en" ? "tr" : "en"; applyText(); drawAll(); };
 document.querySelectorAll("[data-pre]").forEach(b => b.onclick = () => { Object.assign(S, PRESETS[b.dataset.pre]); S.ko = { activation: false, chemotaxis: false, phagocytosis: false, replication: false }; buildSliders(); syncAll(); resetSim(); });

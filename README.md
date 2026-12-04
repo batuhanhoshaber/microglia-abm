@@ -9,6 +9,6 @@ Two browser-based agent-based models of microglia and protein aggregates:
 
 Open `index.html` in a browser (or use the GitHub Pages site). Everything runs locally in the browser.
 
-Archived and citable: https://doi.org/10.5281/zenodo.24765342
+Archived and citable: https://doi.org/10.5281/zenodo.24765341
 
 Author: Batuhan Hoshaber. Code licensed MIT (see `LICENSE`); the Zenodo record is CC BY 4.0.

@@ -11,6 +11,8 @@ html,body{margin:0;height:100%;background:#070b12;color:var(--txt);font-family:"
 #app{display:grid;grid-template-rows:42px 1fr;height:100%}
 #top{display:flex;align-items:center;gap:12px;padding:0 14px;background:linear-gradient(#18232b,#10181e);border-bottom:1px solid #2f404a}
 #top b{font-size:13px;letter-spacing:.14em;color:var(--brass)}
+#top a#home{font-size:12px;color:var(--dim);text-decoration:none;border:1px solid #2f404a;border-radius:5px;padding:3px 9px;white-space:nowrap}
+#top a#home:hover{color:var(--brass);border-color:var(--brass)}
 #top span.sub{font-size:11.5px;color:var(--dim)}
 .sp{flex:1}
 button,select,input[type=number]{font:inherit;color:var(--txt);background:#1c2830;border:1px solid #4c6270;border-radius:5px;padding:4px 9px;font-size:12px;cursor:pointer}
@@ -63,6 +65,7 @@ a{color:var(--mint)}
 <body>
 <div id="app">
   <header id="top">
+    <a id="home" href="index.html" data-i="home" title="Back to the simulator menu">← Menu</a>
     <b data-i="title">MICROGLIA · AMYLOID</b>
     <span class="sub" data-i="sub"></span>
     <span class="sp"></span>
@@ -310,7 +313,7 @@ class Sim {
 /* ======================= i18n ======================= */
 const I = {
   en: {
-    title: "MICROGLIA · AMYLOID", sub: "Agent-based model · re-implementation of Weathered et al. 2024 · educational research prototype",
+    home: "← Menu", title: "MICROGLIA · AMYLOID", sub: "Agent-based model · re-implementation of Weathered et al. 2024 · educational research prototype",
     p_sim: "Simulation", reset: "Reset", speed: "Speed", seed: "Seed", slice: "Slice z", proj: "Project through all z (max projection)", grid: "Show voxel grid",
     p_pre: "Presets (paper parameter sets)", pre_med: "Medium", pre_high: "High activation", pre_low: "Low activation",
     pre_note: "Sets 1, 2 and 4 (1-based) of the 900 sets the authors published. High activation keeps the plaque small; low activation lets it grow.",
@@ -345,7 +348,7 @@ const I = {
     tip: "voxel", mono: "monomer", olig: "oligomer", plaq: "plaque", occ: "occupant", e: "empty", r: "resting microglia", a: "activated microglia", pk: "plaque object"
   },
   tr: {
-    title: "MİKROGLİA · AMİLOİD", sub: "Ajan tabanlı model · Weathered ve ark. 2024'ün yeniden uygulaması · eğitim ve araştırma prototipi",
+    home: "← Menü", title: "MİKROGLİA · AMİLOİD", sub: "Ajan tabanlı model · Weathered ve ark. 2024'ün yeniden uygulaması · eğitim ve araştırma prototipi",
     p_sim: "Simülasyon", reset: "Sıfırla", speed: "Hız", seed: "Tohum", slice: "Kesit z", proj: "Tüm z boyunca göster (maksimum izdüşüm)", grid: "Voksel ızgarasını göster",
     p_pre: "Hazır ayarlar (makalenin parametre setleri)", pre_med: "Orta", pre_high: "Yüksek aktivasyon", pre_low: "Düşük aktivasyon",
     pre_note: "Yazarların yayımladığı 900 setten 1, 2 ve 4 numaralı setler (1'den başlayarak). Yüksek aktivasyon plağı küçük tutar, düşük aktivasyon büyümesine izin verir.",

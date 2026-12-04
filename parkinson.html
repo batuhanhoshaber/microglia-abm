@@ -3,6 +3,7 @@
 <style>
 body{font:14px system-ui,sans-serif;margin:0;background:#f6f7f9;color:#222}
 header{padding:10px 16px;background:#fff;border-bottom:1px solid #ddd}
+a.home{display:inline-block;font-size:12px;color:#2a5d9f;text-decoration:none;border:1px solid #c7d3e3;border-radius:5px;padding:2px 9px;margin-bottom:6px}a.home:hover{background:#eef3fa}
 h1{font-size:17px;margin:0}.warn{font-size:12px;color:#8a4b00;margin-top:3px}
 main{display:grid;grid-template-columns:590px minmax(0,1fr);gap:12px;padding:12px;align-items:start}#left{position:sticky;top:8px}#modes button{font-size:12px;padding:5px 9px}#right{display:flex;flex-direction:column;gap:12px;min-width:0}#row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}#row .ctl{flex:0 0 280px}#row .m{flex:1 1 240px}#charts canvas{display:block;max-width:100%}@media(max-width:1100px){main{grid-template-columns:1fr}#left{position:static}}
 .card{background:#fff;border:1px solid #ddd;border-radius:8px;padding:10px}
@@ -14,7 +15,7 @@ button.p{background:#2b6cb0;color:#fff;border-color:#2b6cb0}
 .m{font-variant-numeric:tabular-nums;line-height:1.6}
 .leg span{display:inline-block;margin-right:10px;font-size:12px}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:middle;margin-right:3px}
 </style></head><body>
-<header><h1>Parkinson ABM v1 — α-synuclein spread + microglia</h1>
+<header><a class="home" href="index.html" title="Back to the simulator menu">← Menu</a><h1>Parkinson ABM v1 — α-synuclein spread + microglia</h1>
 <div class="warn">⚠ This is a HYPOTHESIS model, not evidence. Rate constants come from Ivanova &amp; Karelina 2024; densities, diffusion, microglial activation/proliferation and the death calibration are ASSUMPTIONS. Not validated against real data.</div></header>
 <main>
 <div class="card" id="left"><div id="modes"><button class="p" data-m="he">Histology (H&amp;E)</button><button data-m="th">TH stain</button><button data-m="iba">Iba1 fluorescence</button><button data-m="dab">Iba1 (brown, DAB)</button><button data-m="sch">Schematic</button> <label style="font-size:12px;margin-left:8px"><input type="checkbox" id="lab" checked> Labels on cells</label></div><div class="leg" id="leg" style="font-size:12px;color:#555;margin:6px 0;min-height:120px"></div>
